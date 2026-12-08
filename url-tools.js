@@ -54,6 +54,27 @@
     return u.href;
   }
 
+  /**
+   * True when `url` is an http:// address that a page served over https://
+   * cannot show in a frame: browsers block it as "mixed content", and Office's
+   * dialog window only opens https:// pages. Loopback addresses (localhost,
+   * 127.x.x.x, [::1]) are exempt in browsers, so they are allowed to try.
+   */
+  function isBlockedAsMixedContent(url, pageProtocol) {
+    if (pageProtocol !== 'https:') return false;
+    var u;
+    try {
+      u = new URL(url);
+    } catch (e) {
+      return false;
+    }
+    if (u.protocol !== 'http:') return false;
+    var host = u.hostname.toLowerCase();
+    if (host === 'localhost' || /\.localhost$/.test(host)) return false;
+    if (/^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) || host === '[::1]') return false;
+    return true;
+  }
+
   /** Parse a YouTube time value: "90", "90s", "1m30s", "1h2m3s". Returns seconds or 0. */
   function parseYouTubeTime(value) {
     if (!value) return 0;
@@ -141,6 +162,7 @@
 
   return {
     safeUrl: safeUrl,
+    isBlockedAsMixedContent: isBlockedAsMixedContent,
     toEmbedUrl: toEmbedUrl,
     parseYouTubeTime: parseYouTubeTime
   };

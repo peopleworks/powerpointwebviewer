@@ -246,7 +246,7 @@
     <div class="feature-item">
       <div class="icon">🎨</div>
       <h3>Clean UI</h3>
-      <p>Hide controls during presentations for a seamless look</p>
+      <p>Controls hide by themselves when you present, for a seamless look</p>
     </div>
     <div class="feature-item">
       <div class="icon">⚡</div>
@@ -265,7 +265,8 @@
       <li>Plays embedded video and auto-converts YouTube &amp; Vimeo links to a playable embed</li>
       <li>Shows a loading spinner while the page loads</li>
       <li>Friendly error messages if a site can't be embedded</li>
-      <li>Hide/show controls, reload, and fullscreen buttons for presentation mode</li>
+      <li>Controls hide by themselves during the Slide Show; hide/show, reload and fullscreen buttons</li>
+      <li>Explains right away when an <code>http://</code> site can't be shown, with <strong>Open in browser</strong> and <strong>Try https://</strong></li>
       <li>Press <strong>Enter</strong> to load (no need to click the button)</li>
       <li>Saves the URL per slide using Office Settings API</li>
       <li>Only opens <code>http://</code> and <code>https://</code> links &mdash; safe even with presentations shared by others</li>
@@ -406,7 +407,7 @@
            xsi:type="ContentApp"&gt;
 
   &lt;Id&gt;e2b7c1a0-1234-5678-9abc-def012345678&lt;/Id&gt;
-  &lt;Version&gt;1.4.0.0&lt;/Version&gt;
+  &lt;Version&gt;1.4.1.0&lt;/Version&gt;
   &lt;ProviderName&gt;PeopleWorks Services&lt;/ProviderName&gt;
   &lt;DefaultLocale&gt;en-US&lt;/DefaultLocale&gt;
 
@@ -488,7 +489,7 @@
     <p><strong>Using the add-in:</strong></p>
     <ul>
       <li>Type a URL and press <strong>Enter</strong> or click <strong>Load</strong></li>
-      <li>Click <strong>&#10005;</strong> to hide controls during your presentation</li>
+      <li>Controls hide by themselves when the Slide Show starts; click <strong>&#10005;</strong> to hide them while editing</li>
       <li>Click the <strong>&#9881;</strong> button to bring controls back</li>
       <li>Each slide can have its own URL</li>
       <li>In PowerPoint Online, use the <strong>"Window"</strong> button if a site doesn't load in the frame</li>
@@ -502,6 +503,7 @@
       <li>Many websites block iframe embedding for security. This is a browser limitation, not a bug.</li>
       <li>Use the <strong>"Window"</strong> button to open the site via Office's Dialog API instead.</li>
       <li>The add-in auto-detects PowerPoint Online and shows a yellow badge + extra tips.</li>
+      <li>If the address starts with <code>http://</code>, browsers can't show it inside the add-in: click <strong>Try https://</strong> or <strong>Open in browser</strong>.</li>
     </ul>
     <p style="margin-top: 1em;"><strong>Add-in icon disappears (Desktop):</strong></p>
     <ul>
@@ -556,7 +558,7 @@
     <div class="feature-item">
       <div class="icon">🎨</div>
       <h3>UI Limpio</h3>
-      <p>Oculta los controles durante la presentación</p>
+      <p>Los controles se ocultan solos al presentar</p>
     </div>
     <div class="feature-item">
       <div class="icon">⚡</div>
@@ -575,7 +577,8 @@
       <li>Reproduce video incrustado y convierte links de YouTube y Vimeo en un video reproducible</li>
       <li>Muestra un spinner de carga mientras la página carga</li>
       <li>Mensajes de error amigables si un sitio no puede incrustarse</li>
-      <li>Botones para ocultar/mostrar controles, recargar y pantalla completa</li>
+      <li>Los controles se ocultan solos durante la presentación; botones para ocultar/mostrar, recargar y pantalla completa</li>
+      <li>Avisa de inmediato cuando un sitio <code>http://</code> no se puede mostrar, con <strong>Open in browser</strong> y <strong>Try https://</strong></li>
       <li>Presiona <strong>Enter</strong> para cargar (no necesitas hacer clic)</li>
       <li>Guarda la URL por diapositiva usando Office Settings API</li>
       <li>Solo abre enlaces <code>http://</code> y <code>https://</code> &mdash; seguro incluso con presentaciones compartidas por otros</li>
@@ -646,7 +649,7 @@
     <p><strong>Usando el complemento:</strong></p>
     <ul>
       <li>Escribe una URL y presiona <strong>Enter</strong> o haz clic en <strong>Load</strong></li>
-      <li>Haz clic en <strong>&#10005;</strong> para ocultar los controles durante tu presentación</li>
+      <li>Los controles se ocultan solos al iniciar la presentación; haz clic en <strong>&#10005;</strong> para ocultarlos mientras editas</li>
       <li>Haz clic en el botón <strong>&#9881;</strong> para mostrar los controles de nuevo</li>
       <li>Cada diapositiva puede tener su propia URL</li>
       <li>En PowerPoint Online, usa el botón <strong>"Window"</strong> si un sitio no carga en el frame</li>
@@ -660,6 +663,7 @@
       <li>Muchos sitios web bloquean la incrustación en iframes por seguridad. Esto es una limitación del navegador, no un error del complemento.</li>
       <li>Usa el botón <strong>"Window"</strong> para abrir el sitio mediante la API de Diálogos de Office.</li>
       <li>El complemento detecta automáticamente PowerPoint Online y muestra consejos adicionales.</li>
+      <li>Si la dirección empieza con <code>http://</code>, el navegador no puede mostrarla dentro del complemento: haz clic en <strong>Try https://</strong> o en <strong>Open in browser</strong>.</li>
     </ul>
     <p style="margin-top: 1em;"><strong>El icono del complemento desaparece (Desktop):</strong></p>
     <ul>

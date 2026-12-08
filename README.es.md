@@ -72,7 +72,7 @@ que sirva HTTPS.
 | 🎯 | **Una URL por diapositiva** | Se guarda dentro de la presentación y se restaura al abrirla |
 | 🎬 | **Listo para video** | Los enlaces de YouTube y Vimeo se convierten solos en su reproductor |
 | 🪟 | **Ventana de respaldo** | Los sitios que no permiten incrustarse se abren en otra ventana, con un clic |
-| 🎤 | **Modo presentación** | Oculta los controles, recarga, pantalla completa |
+| 🎤 | **Modo presentación** | Los controles se ocultan solos al presentar; recarga, pantalla completa |
 | 🛡️ | **Seguro por defecto** | Solo enlaces `http://` y `https://`, incluso los guardados en un archivo que te enviaron |
 | ⚡ | **Cero dependencias** | HTML estático + un archivo JS pequeño + un manifiesto XML |
 | 🧪 | **Con pruebas** | Pruebas automáticas de las reglas de URL en cada cambio |
@@ -147,7 +147,8 @@ confianza**.
 
 > **¿Actualizando?** `viewer.html` se actualiza para todos en cuanto el servidor tiene la versión
 > nueva. Vuelve a cargar `manifest.xml` solo para recibir cambios del manifiesto, como íconos o
-> permisos nuevos.
+> permisos nuevos. Sube `url-tools.js` y `dialog.html` **antes** que `viewer.html`: el visor no
+> arranca sin `url-tools.js`, y todos reciben el `viewer.html` nuevo al mismo tiempo.
 
 ## Cómo funciona
 
@@ -164,7 +165,13 @@ confianza**.
    (ambos en [`url-tools.js`](url-tools.js)); luego muestra el sitio en un `<iframe>` con sandbox.
 4. **La URL se guarda** con `Office.context.document.settings`, así que viaja con el archivo.
 5. **El botón Window** abre `dialog.html` mediante la API de diálogos de Office. Esa página debe
-   estar en el mismo dominio del complemento; vuelve a validar la URL y redirige al sitio.
+   estar en el mismo dominio del complemento; vuelve a validar la URL y redirige al sitio. La ventana
+   de Office solo abre páginas `https://`, así que los sitios `http://` (o una ventana que falla) se
+   abren en tu navegador: con `Office.context.ui.openBrowserWindow` en Windows, Mac y iPad, o con una
+   ventana emergente o un enlace en la web.
+6. **Durante la presentación** el visor oculta sus controles. Le pregunta a PowerPoint cada segundo
+   con `getActiveViewAsync`, que el permiso `Restricted` permite (el evento de cambio de vista
+   necesitaría `ReadWriteDocument`).
 
 ## Presentar con el complemento
 
@@ -179,7 +186,9 @@ confianza**.
 Consejos para una presentación sin sorpresas:
 
 - **Carga y revisa cada diapositiva antes de presentar.** El complemento guarda la URL, no la página.
-- **Oculta los controles** en las diapositivas donde el público solo debe ver el sitio.
+- **Los controles se ocultan solos al presentar** (y en la vista de lectura) y vuelven cuando regresas
+  a editar. El **⚙** de la esquina, tenue mientras presentas, los sigue mostrando. Si los ocultaste
+  tú, se quedan ocultos.
 - **Dale buen tamaño.** Se inserta en 16:9 (800×450); arrastra el borde azul para ajustarlo.
 - En **PowerPoint Online**, la etiqueta amarilla **POWERPOINT ONLINE** te recuerda que ahí más sitios
   rechazan incrustarse; ten a mano el botón **Window**.
@@ -227,6 +236,15 @@ deja incrustar) ni cuando los controles están ocultos.
 Si un sitio **tuyo** lo rechaza, agrega el dominio del complemento a su política `frame-ancestors`
 (y, para PowerPoint para la web, también los dominios de Office), y quita `X-Frame-Options` si lo
 envía.
+
+### Direcciones `http://`
+
+El complemento se sirve por `https://`, y los navegadores nunca muestran una página `http://` (no
+segura) dentro de una segura ("contenido mixto"). La ventana de Office tampoco abre páginas
+`http://`. Por eso, cuando una dirección empieza con `http://`, algo común en dashboards de intranet,
+el visor lo avisa de inmediato y ofrece **Open in browser** y **Try https://**. Las direcciones de tu
+propia computadora (`localhost`, `127.0.0.1`) son la excepción: los navegadores las permiten, así que
+cargan normalmente.
 
 ## Seguridad y privacidad
 
@@ -456,9 +474,20 @@ El sitio no permite incrustarse (mira [por qué](#por-qué-algunos-sitios-no-apa
 </details>
 
 <details>
+<summary><strong>"This site can’t be shown in the slide"</strong></summary>
+
+La dirección empieza con `http://` (mira [Direcciones `http://`](#direcciones-http)). Haz clic en
+**Try https://**: la mayoría de los sitios tienen versión segura. Si no, haz clic en **Open in
+browser**, o pide a quien administra el sitio una dirección `https://`.
+
+</details>
+
+<details>
 <summary><strong>El botón Window muestra un enlace en vez de abrir una ventana</strong></summary>
 
 El navegador u Office bloqueó la ventana. Haz clic en el enlace: abre el sitio en una pestaña nueva.
+En PowerPoint para Windows y Mac, el visor primero intenta abrir tu navegador a través de Office; el
+enlace es el último recurso.
 Si alojas tu propia versión, verifica que `dialog.html` esté en la misma carpeta y dominio que
 `viewer.html`.
 
@@ -514,14 +543,16 @@ Verifica que el servidor del complemento responda por HTTPS y que `url-tools.js`
 
 ## Estado y plan de trabajo
 
-**v1.4.0** — mira el [registro de cambios](CHANGELOG.md).
+**v1.4.1** — mira el [registro de cambios](CHANGELOG.md).
 
 | | |
 | --- | --- |
 | ✅ | Sitios en vivo en las diapositivas, una URL por diapositiva, guardada en el `.pptx` |
 | ✅ | Conversión automática de YouTube y Vimeo, con tiempo de inicio, listas y videos no listados |
 | ✅ | Recargar, pantalla completa y ocultar controles para presentar |
-| ✅ | Botón Window mediante la API de diálogos de Office, con un enlace de respaldo |
+| ✅ | Los controles se ocultan solos durante la presentación |
+| ✅ | Botón Window mediante la API de diálogos de Office, con navegador y enlace de respaldo |
+| ✅ | Aviso claro y apertura en el navegador para sitios `http://` |
 | ✅ | Atajo "Site not showing?" para los sitios que rechazan incrustarse |
 | ✅ | Validación de URLs, permiso mínimo de Office, marco con sandbox |
 | ✅ | Pruebas unitarias e integración continua |

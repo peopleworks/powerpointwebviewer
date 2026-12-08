@@ -1,7 +1,7 @@
 // Run with: node --test tests/url-tools.test.js
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { safeUrl, toEmbedUrl, parseYouTubeTime } = require('../url-tools.js');
+const { safeUrl, isBlockedAsMixedContent, toEmbedUrl, parseYouTubeTime } = require('../url-tools.js');
 
 test('safeUrl: adds https:// when no protocol is typed', () => {
   assert.equal(safeUrl('example.com'), 'https://example.com/');
@@ -38,6 +38,23 @@ test('safeUrl: rejects empty, non-string and credential URLs', () => {
   assert.equal(safeUrl(42), null);
   assert.equal(safeUrl('https://user:pass@example.com/'), null);
   assert.equal(safeUrl('https://'), null);
+});
+
+test('isBlockedAsMixedContent: http:// sites cannot be framed by an https:// page', () => {
+  assert.equal(isBlockedAsMixedContent('http://intranet.local/dashboard', 'https:'), true);
+  assert.equal(isBlockedAsMixedContent('http://192.168.1.20:3000/', 'https:'), true);
+  assert.equal(isBlockedAsMixedContent('HTTP://Example.com/', 'https:'), true);
+});
+
+test('isBlockedAsMixedContent: https://, loopback and non-https pages are allowed', () => {
+  assert.equal(isBlockedAsMixedContent('https://example.com/', 'https:'), false);
+  assert.equal(isBlockedAsMixedContent('http://localhost:3000/', 'https:'), false);
+  assert.equal(isBlockedAsMixedContent('http://app.localhost/', 'https:'), false);
+  assert.equal(isBlockedAsMixedContent('http://127.0.0.1:8080/', 'https:'), false);
+  assert.equal(isBlockedAsMixedContent('http://[::1]:8080/', 'https:'), false);
+  // Viewer opened over http:// (local testing): nothing is mixed content
+  assert.equal(isBlockedAsMixedContent('http://intranet.local/', 'http:'), false);
+  assert.equal(isBlockedAsMixedContent('not a url', 'https:'), false);
 });
 
 test('parseYouTubeTime: supports all YouTube formats', () => {

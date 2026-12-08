@@ -66,7 +66,7 @@ the whole thing in an afternoon and host it anywhere that serves HTTPS.
 | 🎯 | **One URL per slide** | Saved inside the presentation, restored when it opens |
 | 🎬 | **Video ready** | YouTube and Vimeo links become their embeddable player automatically |
 | 🪟 | **Window fallback** | Sites that refuse embedding open in a separate window, in one click |
-| 🎤 | **Presentation mode** | Hide the controls, reload, go full screen |
+| 🎤 | **Presentation mode** | Controls hide by themselves in Slide Show; reload, full screen |
 | 🛡️ | **Safe by default** | Only `http://` and `https://` links, even ones saved in a file someone sent you |
 | ⚡ | **Zero dependencies** | Static HTML + one small JS file + an XML manifest |
 | 🧪 | **Tested** | Unit tests for the URL rules, run on every push |
@@ -140,6 +140,8 @@ PowerPoint Desktop has no "Upload" button. It reads add-ins from a **trusted sha
 
 > **Updating?** `viewer.html` updates for everyone as soon as the server has the new version.
 > Re-load `manifest.xml` only to pick up manifest changes such as new icons or permissions.
+> Upload `url-tools.js` and `dialog.html` **before** `viewer.html`: the viewer cannot start without
+> `url-tools.js`, and every user gets the new `viewer.html` at once.
 
 ## How it works
 
@@ -156,7 +158,12 @@ PowerPoint Desktop has no "Upload" button. It reads add-ins from a **trusted sha
    (both in [`url-tools.js`](url-tools.js)), then shows the site in a sandboxed `<iframe>`.
 4. **The URL is saved** with `Office.context.document.settings`, so it travels with the file.
 5. **The Window button** opens `dialog.html` through Office's Dialog API. That page must be on the
-   add-in's own domain; it checks the URL again and redirects to the site.
+   add-in's own domain; it checks the URL again and redirects to the site. The dialog only opens
+   `https://` pages, so `http://` sites (or a dialog that fails) open in your browser instead:
+   through `Office.context.ui.openBrowserWindow` on Windows, Mac and iPad, or a popup or link on the web.
+6. **During the Slide Show** the viewer hides its controls. It asks PowerPoint once a second with
+   `getActiveViewAsync`, which the `Restricted` permission allows (the view-change event would need
+   `ReadWriteDocument`).
 
 ## Presenting with it
 
@@ -171,7 +178,9 @@ PowerPoint Desktop has no "Upload" button. It reads add-ins from a **trusted sha
 Tips for a smooth talk:
 
 - **Load and check every slide before you present.** The add-in saves the URL, not the page.
-- **Hide the controls** on slides where the audience should only see the site.
+- **The controls hide by themselves in Slide Show** (and Reading View) and come back when you return
+  to editing. The **⚙** in the corner, faint while presenting, still opens them. Controls you hid
+  yourself stay hidden.
 - **Resize generously.** The add-in is inserted at 16:9 (800×450); drag the blue border to fit.
 - In **PowerPoint Online**, the yellow **POWERPOINT ONLINE** badge reminds you that more sites
   refuse embedding there; keep the **Window** button in mind.
@@ -217,6 +226,14 @@ while the controls are hidden.
 
 If a site **you own** refuses, add the add-in's domain to its `frame-ancestors` policy (for PowerPoint
 for the web, the Office domains too), and remove `X-Frame-Options` if it sends one.
+
+### `http://` addresses
+
+The add-in is served over `https://`, and browsers never show an insecure `http://` page inside a
+secure one ("mixed content"). Office's dialog window refuses `http://` pages too. So when an address
+starts with `http://`, common for intranet dashboards, the viewer says so right away and offers
+**Open in browser** and **Try https://**. Addresses on your own computer (`localhost`, `127.0.0.1`)
+are the exception: browsers allow them, so they load normally.
 
 ## Security and privacy
 
@@ -442,9 +459,20 @@ The site does not allow embedding (see [why](#why-some-websites-do-not-appear)).
 </details>
 
 <details>
+<summary><strong>"This site can’t be shown in the slide"</strong></summary>
+
+The address starts with `http://` (see [`http://` addresses](#http-addresses)). Click **Try https://**:
+most sites have a secure version. If not, click **Open in browser**, or ask whoever runs the site for
+an `https://` address.
+
+</details>
+
+<details>
 <summary><strong>The Window button shows a link instead of opening a window</strong></summary>
 
-The browser or Office blocked the window. Click the link: it opens the site in a new tab.
+The browser or Office blocked the window. Click the link: it opens the site in a new tab. On
+PowerPoint for Windows and Mac the viewer first tries to open your browser through Office; the link
+is the last resort.
 If you self-host, check that `dialog.html` is in the same folder and domain as `viewer.html`.
 
 </details>
@@ -497,14 +525,16 @@ Still stuck? [Open an issue](https://github.com/peopleworks/powerpointwebviewer/
 
 ## Status and roadmap
 
-**v1.4.0** — see the [changelog](CHANGELOG.md).
+**v1.4.1** — see the [changelog](CHANGELOG.md).
 
 | | |
 | --- | --- |
 | ✅ | Live websites on slides, one URL per slide, saved in the `.pptx` |
 | ✅ | YouTube and Vimeo auto-embed, with start times, playlists and unlisted videos |
 | ✅ | Reload, fullscreen, hide controls for presenting |
-| ✅ | Window button through Office's Dialog API, with a clickable-link fallback |
+| ✅ | Controls hide by themselves during the Slide Show |
+| ✅ | Window button through Office's Dialog API, with browser and clickable-link fallbacks |
+| ✅ | Clear message and browser fallback for `http://` sites |
 | ✅ | "Site not showing?" shortcut for sites that refuse embedding |
 | ✅ | URL safety checks, minimum Office permission, sandboxed frame |
 | ✅ | Unit tests and CI |

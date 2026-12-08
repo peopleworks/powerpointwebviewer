@@ -119,10 +119,15 @@
       display: none;
       align-items: center;
       justify-content: center;
-      transition: background 0.2s;
+      transition: background 0.2s, opacity 0.2s;
     }
     #toggleBtn:hover { background: rgba(255,255,255,1); }
     #toggleBtn.visible { display: flex; }
+
+    /* Slide Show: the gear stays available for the presenter, but faint */
+    body.presenting #toggleBtn { opacity: 0.25; }
+    body.presenting #toggleBtn:hover,
+    body.presenting #toggleBtn:focus-visible { opacity: 1; }
 
     /* Environment badge */
     #envBadge {
@@ -279,6 +284,14 @@
       transition: opacity 0.3s ease;
     }
     #branding.hidden { opacity: 0; pointer-events: none; }
+
+    /* Until PowerPoint says whether the presentation is being shown, keep the
+       controls and the welcome text out of sight, so the audience never sees
+       them flash when the slide appears. finishStarting() removes this. */
+    body.starting #config,
+    body.starting #envBadge,
+    body.starting #branding,
+    body.starting #overlay > * { opacity: 0; pointer-events: none; }
     #branding .brand-left {
       display: flex;
       align-items: center;
@@ -352,7 +365,7 @@
   <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
   <script src="url-tools.js"></script>
 </head>
-<body>
+<body class="starting">
 <div id="appWrapper">
 
   <!-- Control bar -->
@@ -410,9 +423,11 @@
 </div><!-- /appWrapper -->
 
   <script>
-    const APP_VERSION = '1.4.0';
+    const APP_VERSION = '1.4.1';
     const HINT_DELAY_MS = 2500;     // wait before offering "Open in window"
     const HINT_DURATION_MS = 15000; // then hide it again
+    const VIEW_CHECK_MS = 1000;     // how often to check for Slide Show
+    const START_FALLBACK_MS = 3000; // show the controls even if Office never answers
 
     const urlInput = document.getElementById('urlInput');
     const webFrame = document.getElementById('webFrame');
@@ -430,10 +445,15 @@
     let officeReady = false;
     let currentPageUrl = '';     // the URL the user entered (used for "Open in Window")
     let currentUrl = '';         // the URL loaded in the frame (YouTube/Vimeo become embed URLs)
+    let frameLoading = false;    // true from startFrameLoad() until the frame's load event
+    let frameReady = false;      // true when the frame shows currentUrl
     let loadTimeoutId = null;
     let hintShowTimer = null;
     let hintHideTimer = null;
     let activeDialog = null;
+    let lastView = null;             // 'edit' or 'read' (Slide Show / Reading View)
+    let controlsBeforeShow = true;   // restored when the Slide Show ends
+    let viewTimer = null;
 
     // ─── Detect environment ───────────────────────────────
     function detectEnvironment() {
@@ -501,6 +521,23 @@
         if (isOnline) {
           overlay.appendChild(makeTip('<strong>Tip:</strong> In PowerPoint Online, many websites block being embedded in frames. Use <strong>"Open in Window"</strong> to view the site in a separate browser window, or try <strong>"Window"</strong> button in the toolbar.'));
         }
+      } else if (currentUrl) {
+        // A message (e.g. "Invalid URL") covering a site that is still loaded:
+        // let the user go back to it instead of leaving them stuck.
+        var back = make('div', 'btn-row');
+        back.appendChild(makeButton('Back', 'overlay-btn secondary', backToSlide));
+        overlay.appendChild(back);
+      }
+    }
+
+    // ─── Close a message and return to what the slide should show ──
+    function backToSlide() {
+      if (frameReady) {
+        overlay.classList.add('hidden');
+      } else if (currentUrl) {
+        showCurrentUrl();
+      } else {
+        showWelcome();
       }
     }
 
@@ -517,13 +554,36 @@
       link.rel = 'noopener noreferrer';
       overlay.appendChild(link);
 
-      if (currentUrl) {
-        var row = make('div', 'btn-row');
-        row.appendChild(makeButton('Back to slide', 'overlay-btn secondary', function () {
-          overlay.classList.add('hidden');
-        }));
-        overlay.appendChild(row);
-      }
+      var row = make('div', 'btn-row');
+      row.appendChild(makeButton('Back to slide', 'overlay-btn secondary', backToSlide));
+      overlay.appendChild(row);
+    }
+
+    // ─── http:// site on an https:// add-in ───────────────
+    // The browser refuses to show it in the frame (mixed content), so say so
+    // right away instead of waiting for the load timeout.
+    function showInsecureSite() {
+      frameLoading = false;   // ignore a late load event from the previous site
+      frameReady = false;
+      clearTimeout(loadTimeoutId);
+      resetOverlay();
+      overlay.appendChild(make('div', 'emoji', '🔓'));
+      overlay.appendChild(make('h2', null, 'This site can’t be shown in the slide'));
+      overlay.appendChild(make('p', null,
+        'Its address starts with http:// (not secure). Inside PowerPoint, only secure https:// websites can be shown. ' +
+        'Open it in your browser, or try the secure version of the address.'));
+
+      var row = make('div', 'btn-row');
+      row.appendChild(makeButton('Open in browser', 'overlay-btn', function () {
+        openInBrowser(currentPageUrl, true);
+      }));
+      row.appendChild(makeButton('Try https://', 'overlay-btn secondary', tryHttps));
+      overlay.appendChild(row);
+    }
+
+    function tryHttps() {
+      urlInput.value = currentPageUrl.replace(/^http:/i, 'https:');
+      loadUrl();
     }
 
     // ─── Show welcome screen ──────────────────────────────
@@ -589,6 +649,66 @@
       setControlsVisible(!controlsVisible);
     }
 
+    // ─── Hide the controls during the Slide Show ──────────
+    // PowerPoint reports 'read' in Slide Show and Reading View, 'edit' otherwise.
+    // getActiveViewAsync works with the Restricted permission; listening for
+    // the ActiveViewChanged event would need ReadWriteDocument, so we ask
+    // once a second instead. The presenter can still show the controls with
+    // the gear; we only act when the view changes.
+    function watchActiveView() {
+      var doc = Office.context && Office.context.document;
+      if (!doc || typeof doc.getActiveViewAsync !== 'function') {
+        finishStarting();
+        return;
+      }
+
+      function check() {
+        try {
+          doc.getActiveViewAsync(function (result) {
+            if (result.status === Office.AsyncResultStatus.Failed) {
+              stopWatchingView();
+              return;
+            }
+            applyView(result.value);
+          });
+        } catch (e) {
+          stopWatchingView();
+        }
+      }
+
+      // Start the timer first, so a failing first check can stop it
+      viewTimer = setInterval(check, VIEW_CHECK_MS);
+      check();
+    }
+
+    function stopWatchingView() {
+      clearInterval(viewTimer);
+      viewTimer = null;
+      finishStarting();
+    }
+
+    function applyView(view) {
+      if (view === lastView) return;
+      var firstCheck = lastView === null;
+      lastView = view;
+
+      if (view === 'read') {
+        controlsBeforeShow = controlsVisible;
+        document.body.classList.add('presenting');
+        setControlsVisible(false);
+      } else {
+        document.body.classList.remove('presenting');
+        if (!firstCheck) setControlsVisible(controlsBeforeShow);
+      }
+      finishStarting();
+    }
+
+    // Reveal the controls and the welcome text (see body.starting in the CSS)
+    function finishStarting() {
+      clearTimeout(startFallbackTimer);
+      document.body.classList.remove('starting');
+    }
+
     // ─── Load the current URL into the frame ──────────────
     function setCurrentUrl(pageUrl) {
       currentPageUrl = pageUrl;
@@ -600,8 +720,20 @@
       overlay.classList.add('hidden');
       branding.classList.add('hidden');
       loading.classList.add('active');
+      frameLoading = true;
+      frameReady = false;
       webFrame.src = currentUrl;
       startLoadTimeout();
+    }
+
+    // Show currentUrl in the frame, or explain right away why it can't be
+    function showCurrentUrl() {
+      if (UrlTools.isBlockedAsMixedContent(currentUrl, location.protocol)) {
+        branding.classList.add('hidden');
+        showInsecureSite();
+      } else {
+        startFrameLoad();
+      }
     }
 
     // ─── Reload the current page ──────────────────────────
@@ -610,12 +742,12 @@
         showWelcome();
         return;
       }
-      startFrameLoad();
+      showCurrentUrl();
     }
 
     // ─── Retry loading in iframe ──────────────────────────
     function retryLoad() {
-      if (currentUrl) startFrameLoad();
+      if (currentUrl) showCurrentUrl();
     }
 
     // ─── Fullscreen toggle ────────────────────────────────
@@ -667,6 +799,14 @@
 
       hideHint();
 
+      // Office's dialog window only opens https:// pages (all of them, not
+      // just the first one), so http:// sites go straight to the browser.
+      if (/^https:/i.test(url) && openOfficeDialog(url)) return;
+      openInBrowser(url, true);
+    }
+
+    // Returns true if Office's Dialog API took the request
+    function openOfficeDialog(url) {
       try {
         if (officeReady && Office.context && Office.context.ui && Office.context.ui.displayDialogAsync) {
           closeActiveDialog();
@@ -679,10 +819,12 @@
             promptBeforeOpen: false
           }, function (result) {
             if (result.status === Office.AsyncResultStatus.Failed) {
-              console.warn('Dialog API failed:', result.error && result.error.code, result.error && result.error.message);
-              // We are no longer inside the click, so a popup would be blocked:
-              // show a link the user can click instead.
-              showOpenLink(url);
+              var code = result.error && result.error.code;
+              console.warn('Dialog API failed:', code, result.error && result.error.message);
+              // 12007: a window is already open (e.g. a double click), nothing to do
+              if (code === 12007) return;
+              // No longer inside the click, so a popup would be blocked
+              openInBrowser(url, false);
               return;
             }
             activeDialog = result.value;
@@ -690,18 +832,46 @@
               activeDialog = null; // closed by the user
             });
           });
-          return;
+          return true;
         }
       } catch (e) {
         console.warn('Dialog API not available:', e);
       }
+      return false;
+    }
 
-      // Outside Office: still inside the click, so a normal popup is allowed
-      var win = window.open(url, '_blank');
-      if (win) {
-        win.opener = null;
-      } else {
-        showOpenLink(url);
+    // ─── Open a URL in the user's browser ─────────────────
+    // 1. Office's openBrowserWindow: PowerPoint for Windows, Mac and iPad
+    //    (not PowerPoint on the web). Accepts http:// and https://.
+    // 2. A normal popup, but only while still inside the user's click.
+    // 3. Otherwise, a link the user can click.
+    function openInBrowser(url, fromClick) {
+      if (canOpenBrowserWindow()) {
+        try {
+          Office.context.ui.openBrowserWindow(url);
+          return;
+        } catch (e) {
+          console.warn('openBrowserWindow failed:', e);
+        }
+      }
+      if (fromClick) {
+        var win = window.open(url, '_blank');
+        if (win) {
+          win.opener = null;
+          return;
+        }
+      }
+      showOpenLink(url);
+    }
+
+    function canOpenBrowserWindow() {
+      try {
+        return officeReady && !!Office.context && !!Office.context.ui &&
+          typeof Office.context.ui.openBrowserWindow === 'function' &&
+          !!Office.context.requirements &&
+          Office.context.requirements.isSetSupported('OpenBrowserWindowApi', '1.1');
+      } catch (e) {
+        return false;
       }
     }
 
@@ -765,7 +935,7 @@
 
       // YouTube / Vimeo links become their embeddable player URL
       setCurrentUrl(pageUrl);
-      startFrameLoad();
+      showCurrentUrl();
 
       // Save the URL the user typed (re-converted when reloaded)
       saveUrl(pageUrl);
@@ -774,6 +944,10 @@
     // ─── Handle iframe load events ────────────────────────
     webFrame.addEventListener('load', function () {
       if (!currentUrl) return; // initial empty frame
+      // Only react to loads we started: clicks inside the site also fire
+      // 'load', and should not bring back the "Site not showing?" hint.
+      if (!frameLoading) return;
+      frameLoading = false;
 
       clearTimeout(loadTimeoutId);
       loading.classList.remove('active');
@@ -797,6 +971,7 @@
         // Cross-origin: the site loaded from a different domain (expected)
       }
 
+      frameReady = true;
       overlay.classList.add('hidden');
       branding.classList.add('hidden');
       scheduleHint();
@@ -819,8 +994,10 @@
       }
     });
 
-    // Show the welcome screen right away (updated once Office is ready)
+    // Prepare the welcome screen right away (updated once Office is ready).
+    // It stays out of sight until we know the view, or until the fallback.
     showWelcome();
+    var startFallbackTimer = setTimeout(finishStarting, START_FALLBACK_MS);
 
     // ─── Initialize with Office.js ────────────────────────
     Office.onReady(function () {
@@ -828,6 +1005,9 @@
 
       // Detect environment
       detectEnvironment();
+
+      // Hide the controls if the presentation is (or starts) being shown
+      watchActiveView();
 
       // Update welcome screen with environment-specific tips
       if (!currentUrl) {
@@ -845,7 +1025,7 @@
             if (pageUrl) {
               urlInput.value = pageUrl;
               setCurrentUrl(pageUrl);
-              startFrameLoad();
+              showCurrentUrl();
             } else {
               showError(
                 'Saved link not opened',
